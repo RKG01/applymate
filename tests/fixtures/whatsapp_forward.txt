@@ -1,0 +1,16 @@
+SAMPLE DATA — FORWARDED WHATSAPP ANNOUNCEMENT
+#placement-group
+
+Forwarded for the 2027 batch: Globex is hiring a graduate developer.
+Company: Globex
+Role: Graduate Developer
+Type: placement
+Location: Hyderabad
+Deadline: Friday 5 PM
+Eligible branches: Computer Science and Engineering
+Minimum CGPA: 7.5
+Graduation years: 2027
+Degree: B.Tech
+Required documents: Resume
+Apply: https://jobs.globex.com/campus/apply
+Summary: Graduate software role for the campus hiring program.

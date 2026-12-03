@@ -1,0 +1,17 @@
+SAMPLE DATA — PLACEMENT CELL EMAIL
+From: placement@northstar.edu
+Subject: Campus placement opportunity — Acme Systems
+
+The placement cell is sharing an opening for eligible graduating students.
+Company: Acme Systems
+Role: Software Engineer Intern
+Type: internship
+Location: Bengaluru
+Deadline: 25 December 2026 5 PM
+Eligible branches: CSE, Information Technology
+Minimum CGPA: 7.0
+Graduation years: 2027, 2028
+Degree: B.Tech
+Required documents: Resume, academic transcript
+Apply: https://careers.acmesystems.com/jobs/123
+Summary: Paid software engineering internship with the platform team.

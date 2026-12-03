@@ -1,0 +1,12 @@
+SAMPLE DATA — SUSPICIOUS PLACEMENT ANNOUNCEMENT
+From: unknown recruiter
+Subject: Campus placement drive — urgent registration
+
+Company: Contoso
+Role: Junior Analyst
+Type: placement
+Location: Remote
+Deadline: tomorrow
+Apply at https://bit.ly/urgent-offer
+Pay a refundable registration fee to reserve your interview slot.
+We also need your bank details for verification.
