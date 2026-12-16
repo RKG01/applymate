@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-2.5-flash", validation_alias="GEMINI_MODEL")
     gemini_calls_per_minute: int = Field(default=10, validation_alias="GEMINI_CALLS_PER_MINUTE")
+    groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
 
     google_client_id: str = Field(default="", validation_alias="GOOGLE_CLIENT_ID")
     google_client_secret: str = Field(default="", validation_alias="GOOGLE_CLIENT_SECRET")

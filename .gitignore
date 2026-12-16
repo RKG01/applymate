@@ -19,3 +19,10 @@ applymate_jobs.sqlite3
 gmail_token.json
 tokens/
 .streamlit/secrets.toml
+
+# Local session docs — not for repo
+PROGRESS.md
+REPORT.md
+PROJECT_INTERVIEW_CONTEXT.md
+ApplyMate_Handover_Guide.pdf
+SESSION_HANDOVER.md

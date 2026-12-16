@@ -133,7 +133,7 @@ def create_message(db: Session, data: MessageCreate) -> IncomingMessage:
         )
         if existing_ext:
             return existing_ext
-    if data.platform != "gmail":
+    if data.platform == "whatsapp":
         existing = db.scalar(
             select(IncomingMessage).where(
                 IncomingMessage.student_id == data.student_id,

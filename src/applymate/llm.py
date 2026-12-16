@@ -1,8 +1,12 @@
-"""LLM client. Gemini is the live backend. FakeLLMClient is for tests and offline runs."""
+"""LLM client. Groq is the live backend. FakeLLMClient is for tests and offline runs."""
 
 from __future__ import annotations
 
+import json as _json
+import ssl
 import time
+import urllib.error
+import urllib.request
 from collections import deque
 from collections.abc import Callable
 from typing import Any, Protocol, TypeVar
@@ -14,11 +18,14 @@ from applymate.config import Settings, get_settings
 T = TypeVar("T", bound=BaseModel)
 
 _MISSING_KEY = (
-    "GEMINI_API_KEY is not set. Add it to .env, or set APPLYMATE_LLM=fake to run without a key."
+    "GROQ_API_KEY is not set. Add it to .env, or set APPLYMATE_LLM=fake to run without a key."
 )
 TEXT_MAX_OUTPUT_TOKENS = 512
 JSON_MAX_OUTPUT_TOKENS = 2048
 IMAGE_MAX_OUTPUT_TOKENS = 1024
+
+_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+_GROQ_MODEL = "qwen/qwen3.8-27b"
 
 
 class LLMError(RuntimeError):
@@ -48,7 +55,7 @@ def _is_rate_limit(exc: Exception) -> bool:
     if code == 429:
         return True
     text = str(exc).lower()
-    return "429" in text or "resource_exhausted" in text or "rate limit" in text
+    return "429" in text or "rate limit" in text
 
 
 class _MinuteCap:
@@ -62,49 +69,40 @@ class _MinuteCap:
             self._times.popleft()
         if len(self._times) >= self.limit:
             raise LLMError(
-                f"Gemini per-minute cap reached ({self.limit}). Wait a minute and retry."
+                f"LLM per-minute cap reached ({self.limit}). Wait a minute and retry."
             )
         self._times.append(now)
 
 
 class GeminiClient:
+    """Groq-backed LLM client using the OpenAI-compatible API over urllib."""
+
     def __init__(self, settings: Settings | None = None, sleeper: Callable[[float], None] | None = None) -> None:
         self.settings = settings or get_settings()
-        self._sdk: Any = None
         self._cap = _MinuteCap(self.settings.gemini_calls_per_minute)
         self._sleep = sleeper or time.sleep
         self.last_finish_reason: str | None = None
 
     def _require_key(self) -> None:
-        if not self.settings.gemini_api_key:
+        if not self.settings.groq_api_key:
             raise LLMNotConfigured(_MISSING_KEY)
 
-    def _client(self) -> Any:
+    def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         self._require_key()
-        if self._sdk is None:
-            from google import genai
-
-            self._sdk = genai.Client(api_key=self.settings.gemini_api_key)
-        return self._sdk
-
-    def _generation_config(self, **values: Any) -> Any:
-        from google.genai import types
-
-        if self.settings.gemini_model.lower().startswith("gemini-2.5-"):
-            values["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
-        return types.GenerateContentConfig(**values)
-
-    def _response_text(self, response: Any) -> str:
-        candidates = getattr(response, "candidates", None) or []
-        if candidates:
-            reason = getattr(candidates[0], "finish_reason", None)
-            if reason is not None:
-                self.last_finish_reason = getattr(reason, "name", None) or str(reason)
-            else:
-                self.last_finish_reason = None
-        else:
-            self.last_finish_reason = None
-        return response.text or ""
+        body = _json.dumps(payload).encode()
+        req = urllib.request.Request(
+            _GROQ_URL,
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.settings.groq_api_key}",
+                "User-Agent": "applymate/1.0",
+            },
+            method="POST",
+        )
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=30, context=ctx) as r:
+            return _json.loads(r.read())
 
     def _with_retry(self, fn: Callable[[], Any]) -> Any:
         delay = 1.0
@@ -130,15 +128,16 @@ class GeminiClient:
         self.last_finish_reason = None
 
         def call() -> str:
-            response = self._client().models.generate_content(
-                model=self.settings.gemini_model,
-                contents=prompt,
-                config=self._generation_config(
-                    system_instruction=system,
-                    max_output_tokens=TEXT_MAX_OUTPUT_TOKENS,
-                ),
-            )
-            return self._response_text(response)
+            data = self._post({
+                "model": _GROQ_MODEL,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+                "max_tokens": TEXT_MAX_OUTPUT_TOKENS,
+            })
+            self.last_finish_reason = data["choices"][0].get("finish_reason")
+            return data["choices"][0]["message"]["content"] or ""
 
         return self._with_retry(call)
 
@@ -147,36 +146,51 @@ class GeminiClient:
         self.last_finish_reason = None
 
         def call() -> T:
-            response = self._client().models.generate_content(
-                model=self.settings.gemini_model,
-                contents=prompt,
-                config=self._generation_config(
-                    system_instruction=system,
-                    max_output_tokens=JSON_MAX_OUTPUT_TOKENS,
-                    response_mime_type="application/json",
-                    response_schema=schema,
-                ),
+            json_prompt = (
+                f"{prompt}\n\nRespond with valid JSON only matching this schema: "
+                f"{schema.model_json_schema()}. No explanation, no markdown fences."
             )
-            raw = self._response_text(response)
+            data = self._post({
+                "model": _GROQ_MODEL,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": json_prompt},
+                ],
+                "max_tokens": JSON_MAX_OUTPUT_TOKENS,
+                "response_format": {"type": "json_object"},
+            })
+            self.last_finish_reason = data["choices"][0].get("finish_reason")
+            raw = data["choices"][0]["message"]["content"] or ""
+            raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
             try:
                 return schema.model_validate_json(raw)
             except (ValidationError, ValueError) as exc:
-                raise InvalidJSON(f"Gemini returned invalid JSON: {exc}") from exc
+                raise InvalidJSON(f"LLM returned invalid JSON: {exc}") from exc
 
         return self._with_retry(call)
 
     def describe_image(self, image_bytes: bytes, mime_type: str, prompt: str) -> str:
+        """Groq vision: encode image as base64 and send via the messages API."""
         self._require_key()
-        from google.genai import types
+        import base64
 
         def call() -> str:
-            part = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
-            response = self._client().models.generate_content(
-                model=self.settings.gemini_model,
-                contents=[part, prompt],
-                config=self._generation_config(max_output_tokens=IMAGE_MAX_OUTPUT_TOKENS),
-            )
-            return self._response_text(response)
+            b64 = base64.b64encode(image_bytes).decode()
+            data = self._post({
+                "model": _GROQ_MODEL,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}},
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ],
+                "max_tokens": IMAGE_MAX_OUTPUT_TOKENS,
+            })
+            self.last_finish_reason = data["choices"][0].get("finish_reason")
+            return data["choices"][0]["message"]["content"] or ""
 
         return self._with_retry(call)
 

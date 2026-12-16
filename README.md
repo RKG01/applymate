@@ -34,27 +34,24 @@ flowchart TD
 
 ## Setup
 
-From PowerShell in the project directory:
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-Copy-Item .env.example .env
-uvicorn applymate.main:app --reload
+```bash
+# one-time setup
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+cp .env.example .env   # then fill in your GROQ_API_KEY
 ```
 
-- Edit `.env` for the integrations you plan to use; `.env.example` contains placeholders
-  and safe defaults, not credentials. The app can run offline with `APPLYMATE_LLM=fake`
-  and `APPLYMATE_NOTIFIER=fake`.
-- Set `APPLYMATE_DEMO_MODE=true` to seed a sample student, or create one with `POST /students`.
-- Set `GEMINI_API_KEY` in `.env` to use Gemini (`GEMINI_MODEL` defaults to
-  `gemini-2.5-flash`). Without a key, requests that need an LLM return a clear configuration
-  error. For offline development and smoke tests, set `APPLYMATE_LLM=fake`.
+```bash
+# start everything (API + dashboard)
+./start.sh
+```
+
+- **LLM:** Uses [Groq](https://console.groq.com) (free). Set `GROQ_API_KEY` in `.env` and `APPLYMATE_LLM=groq`. For offline runs set `APPLYMATE_LLM=fake`.
+- Set `APPLYMATE_DEMO_MODE=true` to seed a sample student automatically, or create one with `POST /students`.
 - Fetching limits and trusted hiring-platform/URL-shortener domains are configurable in
   `.env`; their defaults are listed in `.env.example`.
 
+- Dashboard: http://localhost:8501
 - API: http://localhost:8000
 - Docs: http://localhost:8000/docs
 - Health: `GET /health`

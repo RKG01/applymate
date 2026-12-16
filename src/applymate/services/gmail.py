@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from email.utils import parseaddr
@@ -15,6 +16,9 @@ import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+# Allow OAuth over HTTP for local development
+os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
 
 from applymate.config import Settings, get_settings
 from applymate.llm import FakeLLMClient, GeminiClient, LLMClient, get_llm
@@ -112,13 +116,14 @@ def start_gmail_oauth(
         _oauth_config(settings),
         scopes=[GMAIL_READONLY_SCOPE],
         redirect_uri=settings.google_redirect_uri,
+        autogenerate_code_verifier=True,
     )
     authorization_url, state = flow.authorization_url(
         access_type="offline",
         include_granted_scopes="true",
         prompt="consent",
     )
-    _oauth_states[state] = student_id
+    _oauth_states[state] = (student_id, flow.code_verifier)
     return authorization_url
 
 
@@ -149,7 +154,7 @@ def complete_gmail_oauth(
     from google_auth_oauthlib.flow import Flow
 
     settings = settings or get_settings()
-    student_id = _oauth_states.pop(state, None)
+    student_id, code_verifier = _oauth_states.pop(state, (None, None))
     if student_id is None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -161,13 +166,15 @@ def complete_gmail_oauth(
         state=state,
         redirect_uri=settings.google_redirect_uri,
     )
+    if code_verifier:
+        flow.code_verifier = code_verifier
     try:
         flow.fetch_token(code=code)
     except Exception as exc:
-        logger.warning("Gmail OAuth exchange failed (%s)", type(exc).__name__)
+        logger.warning("Gmail OAuth exchange failed (%s): %s", type(exc).__name__, str(exc))
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Gmail authorization failed. Start the connect flow again.",
+            f"Gmail authorization failed: {type(exc).__name__}: {str(exc)}",
         ) from exc
     _write_token(student_id, flow.credentials, settings)
     return student_id
