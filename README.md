@@ -42,7 +42,7 @@ cp .env.example .env   # then fill in your GROQ_API_KEY
 ```
 
 ```bash
-# start everything (API + dashboard)
+# start the API and dashboard
 ./start.sh
 ```
 
