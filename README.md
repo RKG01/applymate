@@ -164,9 +164,9 @@ does not guess facts that it could not read.
 
 The API starts APScheduler with a persistent SQLAlchemy job store and reconciles pending
 reminders on startup. Eligible applications with deadlines get notifications at the
-configured hours-before offsets and a call-type reminder at the configured call offset. Milestone 4 handles those call reminders
-with runtime checks, Twilio callbacks, bounded retries, and notification fallback.
-Applications expire on a five-minute schedule.
+configured hours-before offsets and a call-type reminder at the configured call offset.
+Milestone 4 handles those call reminders with runtime checks, Twilio callbacks, bounded
+retries, and notification fallback. Applications expire on a five-minute schedule.
 Marking an application applied or not interested cancels pending reminders and their jobs.
 
 Set `NOTIFY_EMAIL_ENABLED=true` and configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
